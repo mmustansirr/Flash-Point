@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FlashPoint — Controller</title>
+  <style>
+    :root{
+      --bg:#f3f4f6; --card:#ffffff; --muted:#6b7280; --accent:#ff9500; --glass:#fafafa; --border:#e6e6e6; --success:#16a34a; --danger:#dc2626;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Arial,Helvetica,sans-serif}
+    body{background:var(--bg);color:#0f1720;display:flex;flex-direction:column;min-height:100vh}
+
+    header{padding:12px 18px;border-bottom:1px solid var(--border);background:#fff}
+    .brand{font-weight:800;font-size:18px}
+    .sub{font-size:13px;color:var(--muted);margin-top:2px}
+
+    main{flex:1;display:grid;grid-template-columns:1fr 360px;gap:16px;padding:18px;max-width:1200px;margin:0 auto;width:100%}
+    .panel{background:var(--card);padding:14px;border-radius:10px;border:1px solid var(--border);box-shadow:none}
+
+    label{display:block;font-size:13px;color:var(--muted);margin:10px 0 6px;font-weight:600}
+    input[type="text"],textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--glass);font-size:14px;color:#0b1220}
+    textarea{min-height:72px}
+
+    .row{display:flex;gap:10px}
+    .row.compact{align-items:flex-start}
+    .row > div{flex:1}
+
+    /* presets: minimal styling — only orange border when active */
+    .preset-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+    .preset{padding:8px;border-radius:8px;background:transparent;border:1px solid transparent;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:space-between}
+    .preset.active{border-color:var(--accent);background:transparent}
+
+    .controls{display:flex;gap:10px;margin-top:12px}
+    button{flex:1;padding:10px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
+    button.secondary{background:#fff;border:1px solid var(--border);color:#374151}
+    button:disabled{opacity:.5;cursor:not-allowed}
+
+    .color-row{display:flex;gap:8px;align-items:center}
+    .color-swatch{min-width:86px;padding:8px;border-radius:6px;border:1px solid var(--border);background:#fff;text-align:center;font-size:13px}
+    input[type="color"]{height:40px;padding:0;border-radius:6px;border:0;background:transparent;width:48px}
+
+    .preview{display:flex;flex-direction:column;gap:10px}
+    .preview-box{flex:1;border-radius:8px;background:linear-gradient(180deg,#fff,#fbfbfb);padding:12px;display:flex;align-items:center;justify-content:center;min-height:200px;border:1px dashed var(--border)}
+    .preview-card{display:none;padding:10px;border-radius:8px;text-align:center;min-width:260px}
+
+    .preview-header{font-weight:900;line-height:1;letter-spacing:1px}
+    .preview-content{margin-top:8px;opacity:0.98;font-weight:400}
+
+    /* font sizes */
+    .size-small .preview-header{font-size:18px}
+    .size-small .preview-content{font-size:12px}
+    .size-medium .preview-header{font-size:26px}
+    .size-medium .preview-content{font-size:16px}
+    .size-large .preview-header{font-size:38px}
+    .size-large .preview-content{font-size:28px}
+    .preview-content.vehicle.size-large{font-size:44px;font-weight:900}
+    .preview-content.vehicle.size-medium{font-size:34px;font-weight:900}
+    .preview-content.vehicle.size-small{font-size:20px;font-weight:900}
+
+    .status{font-size:13px;color:var(--muted);margin-top:10px}
+    footer{padding:10px;text-align:center;color:var(--muted);font-size:13px;border-top:1px solid var(--border);background:#fff}
+
+    /* responsive: keep color pairs in same row on small screens; only make .compact rows stack */
+    @media (max-width:920px){main{grid-template-columns:1fr;padding:12px}.preview{order:2}}
+    @media (max-width:560px){
+      .row.compact{flex-direction:column}
+      .preset-list{flex-direction:row;gap:8px;overflow:auto}
+      .preset{min-width:140px;flex:0 0 auto}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">FlashPoint</div>
+      <div class="sub">Remote overlay flash controller</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="send-alert">
+      <div id="send-alert" style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong style="font-size:15px">Send Alert</strong></div>
+        <div style="font-size:12px;color:var(--muted)">Single controller • secure</div>
+      </div>
+
+      <label>Presets</label>
+      <div class="preset-list" role="list">
+        <div class="preset" id="preset-vehicle" role="listitem">Vehicle obstruction</div>
+        <div class="preset" id="preset-default" role="listitem">Red / White</div>
+      </div>
+
+      <label for="header">Header</label>
+      <input id="header" type="text" value="WARNING" />
+
+      <label for="content">Content</label>
+      <textarea id="content" rows="2">Stream will restart in 30s</textarea>
+
+      <div class="row" style="margin-top:8px">
+        <div>
+          <label for="interval">Flash interval (s)</label>
+          <select id="interval" aria-label="flash interval">
+            <option value="250">0.25s</option>
+            <option value="500">0.5s</option>
+            <option value="1000" selected>1s</option>
+            <option value="2000">2s</option>
+            <option value="3000">3s</option>
+          </select>
+        </div>
+        <div>
+          <label for="duration">Duration (s)</label>
+          <select id="duration" aria-label="duration">
+            <option value="5000" selected>5s</option>
+            <option value="10000">10s</option>
+            <option value="20000">20s</option>
+            <option value="30000">30s</option>
+            <option value="60000">60s</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Font size</label>
+      <select id="fontSize">
+        <option value="small">Small</option>
+        <option value="medium" selected>Medium</option>
+        <option value="large">Large</option>
+      </select>
+
+      <label>Position</label>
+      <select id="position">
+        <option value="top" selected>Top</option>
+        <option value="bottom">Bottom</option>
+        <option value="fullscreen">Fullscreen</option>
+      </select>
+
+      <label>Colors</label>
+      <!-- A row: bgA + textA -->
+      <div class="row" style="margin-bottom:8px">
+        <div>
+          <label for="bgA">BG Color A</label>
+          <div class="color-row">
+            <input id="bgA" type="color" value="#ff0000" />
+            <div id="bgAVal" class="color-swatch">#FF0000</div>
+          </div>
+        </div>
+        <div>
+          <label for="textA">Text Color A</label>
+          <div class="color-row">
+            <input id="textA" type="color" value="#ffffff" />
+            <div id="textAVal" class="color-swatch">#FFFFFF</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- B row: bgB + textB -->
+      <div class="row">
+        <div>
+          <label for="bgB">BG Color B</label>
+          <div class="color-row">
+            <input id="bgB" type="color" value="#ffffff" />
+            <div id="bgBVal" class="color-swatch">#FFFFFF</div>
+          </div>
+        </div>
+        <div>
+          <label for="textB">Text Color B</label>
+          <div class="color-row">
+            <input id="textB" type="color" value="#ff0000" />
+            <div id="textBVal" class="color-swatch">#FF0000</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="triggerBtn" aria-label="Trigger">Trigger</button>
+        <button class="secondary" id="stopBtn" aria-label="Stop">Stop</button>
+      </div>
+
+      <div class="status"><small id="wsStatus">Not connected</small></div>
+    </section>
+
+    <aside class="panel preview" aria-live="polite" aria-atomic="true">
+      <strong>Preview</strong>
+      <div class="preview-box">
+        <div class="preview-card" id="previewCard" role="status">
+          <div class="preview-header" id="pvHeader"></div>
+          <div class="preview-content" id="pvContent"></div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">Preview mirrors actual overlay (colors, font-size & timing).</div>
+    </aside>
+  </main>
+
+  <footer>FlashPoint Alert System • © 2025 Mustansir Pratapgad</footer>
+
+<script>
+  const PRESET_RED = {
+    header:'WARNING', content:'Stream will restart in 30s',
+    bgA:'#ff0000', textA:'#ffffff', bgB:'#ffffff', textB:'#ff0000',
+    flashIntervalMs:500, durationMs:5000, fontSize:'medium', position:'top', isVehiclePreset:false
+  };
+  const PRESET_VEHICLE = {
+    header:'VEHICLE NO : MH 12 AB 1234', content:'Please remove your vehicle from the no-parking zone.',
+    bgA:'#FFA500', textA:'#000000', bgB:'#FFFFFF', textB:'#FFA500',
+    flashIntervalMs:500, durationMs:10000, fontSize:'large', position:'top', isVehiclePreset:true
+  };
+
+  // elements
+  const headerEl = document.getElementById('header');
+  const contentEl = document.getElementById('content');
+  const bgAEl = document.getElementById('bgA');
+  const textAEl = document.getElementById('textA');
+  const bgBEl = document.getElementById('bgB');
+  const textBEl = document.getElementById('textB');
+  const intervalEl = document.getElementById('interval');
+  const durationEl = document.getElementById('duration');
+  const triggerBtn = document.getElementById('triggerBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const presetDefault = document.getElementById('preset-default');
+  const presetVehicle = document.getElementById('preset-vehicle');
+  const pvCard = document.getElementById('previewCard');
+  const pvHeader = document.getElementById('pvHeader');
+  const pvContent = document.getElementById('pvContent');
+  const wsStatus = document.getElementById('wsStatus');
+  const bgAVal = document.getElementById('bgAVal');
+  const textAVal = document.getElementById('textAVal');
+  const bgBVal = document.getElementById('bgBVal');
+  const textBVal = document.getElementById('textBVal');
+  const fontSizeEl = document.getElementById('fontSize');
+  const positionEl = document.getElementById('position');
+
+  let previewTimer=null, previewEndTimeout=null;
+  function hex(u){return (''+u).toUpperCase();}
+  function setColorDisplays(){ bgAVal.textContent=hex(bgAEl.value); textAVal.textContent=hex(textAEl.value); bgBVal.textContent=hex(bgBEl.value); textBVal.textContent=hex(textBEl.value); }
+
+  function stopPreviewSimulation(){ if(previewTimer){clearInterval(previewTimer);previewTimer=null;} if(previewEndTimeout){clearTimeout(previewEndTimeout);previewEndTimeout=null;} pvCard.style.display='none'; pvHeader.textContent=''; pvContent.textContent=''; pvContent.classList.remove('vehicle'); pvCard.classList.remove('size-small','size-medium','size-large'); pvContent.style.fontWeight = '400'; }
+
+  function startPreviewSimulation(cfg){ stopPreviewSimulation(); const header=cfg.header||''; const content=cfg.content||''; const bgA=cfg.bgA||'#ff0000'; const textA=cfg.textA||'#ffffff'; const bgB=cfg.bgB||'#ffffff'; const textB=cfg.textB||'#ff0000'; const interval=Math.max(50,Number(cfg.flashIntervalMs)||500); const duration=Math.max(100,Number(cfg.durationMs)||5000); const fontSize=cfg.fontSize||'medium'; const isVehicle=!!cfg.isVehiclePreset;
+    pvHeader.textContent=header; pvContent.textContent=content; pvCard.style.display='block'; pvCard.classList.add('size-'+(fontSize||'medium'));
+    if(isVehicle) { pvContent.classList.add('vehicle'); pvContent.style.fontWeight = '900'; } else { pvContent.classList.remove('vehicle'); pvContent.style.fontWeight = '400'; }
+    let onA=true; function tick(){ if(onA){ pvCard.style.background=bgA; pvHeader.style.color=textA; pvContent.style.color=textA; } else { pvCard.style.background=bgB; pvHeader.style.color=textB; pvContent.style.color=textB; } onA=!onA; }
+    tick(); previewTimer=setInterval(tick,interval); previewEndTimeout=setTimeout(stopPreviewSimulation,duration);
+  }
+
+  function updatePreviewAndSimulate(){ setColorDisplays(); const cfg={ header:headerEl.value, content:contentEl.value, bgA:bgAEl.value, textA:textAEl.value, bgB:bgBEl.value, textB:textBEl.value, flashIntervalMs:Number(intervalEl.value), durationMs:Number(durationEl.value), fontSize:fontSizeEl.value, position:positionEl.value, isVehiclePreset:presetVehicle.classList.contains('active') }; startPreviewSimulation(cfg); }
+
+  function applyPreset(p){ headerEl.value=p.header; contentEl.value=p.content; bgAEl.value=p.bgA; textAEl.value=p.textA; bgBEl.value=p.bgB; textBEl.value=p.textB; intervalEl.value=String(p.flashIntervalMs||500); durationEl.value=String(p.durationMs||5000); fontSizeEl.value=p.fontSize||'medium'; positionEl.value=p.position||'top'; 
+    if(p===PRESET_VEHICLE){ presetVehicle.classList.add('active'); presetDefault.classList.remove('active'); } else { presetDefault.classList.add('active'); presetVehicle.classList.remove('active'); } 
+    try{localStorage.setItem('flashpoint.lastPreset', p===PRESET_VEHICLE? 'vehicle':'default');}catch(e){} updatePreviewAndSimulate(); }
+
+  [headerEl,contentEl,bgAEl,textAEl,bgBEl,textBEl,intervalEl,durationEl,fontSizeEl,positionEl].forEach(el=>el.addEventListener('input',()=>updatePreviewAndSimulate()));
+  presetDefault.addEventListener('click',()=>applyPreset(PRESET_RED)); presetVehicle.addEventListener('click',()=>applyPreset(PRESET_VEHICLE));
+
+  // websocket + login
+  let token=null, ws=null;
+  async function doLogin(){ const pw=prompt('Enter controller password for FlashPoint:'); if(!pw) return null; try{ const res=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})}); const j=await res.json(); return j.token||null;}catch(e){alert('Login failed: '+e.message);return null;} }
+
+  (async function init(){ token=await doLogin(); if(!token) return; connectWS(); try{ const last=localStorage.getItem('flashpoint.lastPreset'); if(last==='default') applyPreset(PRESET_RED); else applyPreset(PRESET_VEHICLE);}catch(e){applyPreset(PRESET_VEHICLE);} setColorDisplays(); })();
+
+  function connectWS(){ const url=(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/?token='+encodeURIComponent(token); ws=new WebSocket(url); ws.onopen=()=>{ wsStatus.innerText='Connected'; wsStatus.style.color='var(--success)'; enableButtons(true); }; ws.onclose=()=>{ wsStatus.innerText='Disconnected — reconnecting'; wsStatus.style.color='var(--muted)'; enableButtons(false); setTimeout(connectWS,1000); }; ws.onerror=()=>{ wsStatus.innerText='Error'; wsStatus.style.color='var(--danger)'; enableButtons(false); }; ws.onmessage=(ev)=>{ console.log('server:',ev.data); }; }
+  function enableButtons(en){ triggerBtn.disabled=!en; stopBtn.disabled=!en; }
+
+  // send trigger
+  triggerBtn.addEventListener('click',()=>{ if(!ws||ws.readyState!==WebSocket.OPEN){ alert('Not connected'); return; } const payload={ header:headerEl.value, content:contentEl.value, bgA:bgAEl.value, textA:textAEl.value, bgB:bgBEl.value, textB:textBEl.value, flashIntervalMs:Number(intervalEl.value), durationMs:Number(durationEl.value), fontSize:fontSizeEl.value, position:positionEl.value, isVehiclePreset:presetVehicle.classList.contains('active') }; ws.send(JSON.stringify({type:'trigger',payload})); startPreviewSimulation(payload); });
+
+  stopBtn.addEventListener('click',()=>{ stopPreviewSimulation(); if(!ws||ws.readyState!==WebSocket.OPEN){ alert('Not connected'); return; } ws.send(JSON.stringify({type:'stop'})); });
+  window.addEventListener('beforeunload',()=>{ stopPreviewSimulation(); if(ws) ws.close(); });
+</script>
+</body>
+</html>

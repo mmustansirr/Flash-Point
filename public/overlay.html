@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FlashPoint — Overlay</title>
+  <style>
+    /* base - transparent so OBS can composite */
+    html,body{height:100%;margin:0;background:transparent}
+    body{pointer-events:none;font-family:Inter,system-ui,Arial,Helvetica,sans-serif}
+
+    /* card common */
+    #card{
+      display:none;
+      position:fixed;
+      left:0;
+      width:100%;
+      box-sizing:border-box;
+      pointer-events:none;
+      z-index:9999;
+      text-align:center;
+      padding:24px;
+    }
+    #card .inner{max-width:1400px;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    #header{font-weight:900;line-height:1;margin-bottom:6px;letter-spacing:1px}
+    #content{opacity:0.98}
+
+    /* POSITION VARIANTS */
+    /* top: small bar near top (default) */
+    .pos-top{ top:15%; transform:none; }
+    .pos-bottom{ bottom:15%; transform:none; }
+    /* fullscreen: cover whole viewport center content */
+    .pos-fullscreen{
+      top:0; left:0; height:100vh; padding:40px;
+      display:flex; align-items:center; justify-content:center;
+    }
+    .pos-fullscreen .inner{max-width:1400px}
+
+    /* FONT SIZE PRESETS */
+    /* header / content sizes (adjust for viewport via media queries) */
+    .size-small #header{font-size:32px}
+    .size-small #content{font-size:22px}
+    .size-medium #header{font-size:52px}
+    .size-medium #content{font-size:32px}
+    .size-large #header{font-size:72px}
+    .size-large #content{font-size:52px}
+
+    /* vehicle emphasis: make content larger/bolder relative to font-size */
+    .vehicle.size-large #content{font-size:48px; font-weight:900}
+    .vehicle.size-medium #content{font-size:36px; font-weight:900}
+    .vehicle.size-small #content{font-size:20px; font-weight:900}
+
+    /* Responsiveness */
+    @media (max-width:1400px){
+      .size-medium #header{font-size:48px}
+      .size-medium #content{font-size:26px}
+      .size-large #header{font-size:56px}
+      .size-large #content{font-size:30px}
+    }
+    @media (max-width:900px){
+      .pos-top{ top:12% }
+      .pos-bottom{ bottom:12% }
+      .size-small #header{font-size:20px}
+      .size-small #content{font-size:12px}
+      .size-medium #header{font-size:34px}
+      .size-medium #content{font-size:18px}
+      .size-large #header{font-size:44px}
+      .size-large #content{font-size:22px}
+      .vehicle.size-large #content{font-size:34px}
+    }
+
+    /* tiny debug indicator for connection status */
+    #debug{position:fixed;left:8px;bottom:8px;font-size:11px;color:#fff;opacity:.8;pointer-events:none;z-index:10000}
+  </style>
+</head>
+<body>
+  <div id="card" role="status" aria-live="polite">
+    <div class="inner">
+      <div id="header"></div>
+      <div id="content"></div>
+    </div>
+  </div>
+  <div id="debug"></div>
+
+<script>
+  // Require overlayKey param
+  const params = new URLSearchParams(location.search);
+  const overlayKey = params.get('overlayKey');
+  if (!overlayKey) {
+    document.body.innerText = 'Missing overlayKey';
+    document.body.style.color = 'red';
+    throw new Error('overlayKey required');
+  }
+
+  const debug = document.getElementById('debug');
+  const card = document.getElementById('card');
+  const headerEl = document.getElementById('header');
+  const contentEl = document.getElementById('content');
+
+  function setDbg(msg){ debug.innerText = msg; }
+
+  // websocket & reconnect (backoff)
+  let ws = null;
+  let reconnectDelay = 500;
+
+  function connect(){
+    const wsUrl = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/?overlayKey=' + encodeURIComponent(overlayKey);
+    ws = new WebSocket(wsUrl);
+    ws.onopen = () => { setDbg('connected'); reconnectDelay = 500; };
+    ws.onclose = () => {
+      setDbg('disconnected — reconnecting in ' + reconnectDelay + 'ms');
+      setTimeout(connect, reconnectDelay);
+      reconnectDelay = Math.min(10000, Math.round(reconnectDelay * 1.5));
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'trigger') runTrigger(msg.payload);
+        else if (msg.type === 'stop') {
+          if (msg.meta && msg.meta.from) setDbg('stop from ' + msg.meta.from);
+          stopFlash();
+        }
+      } catch(e){ console.error('bad message', e); }
+    };
+    ws.onerror = (e) => { console.warn('ws error', e); setDbg('ws error'); };
+  }
+  connect();
+
+  // timers
+  let flashingTimer = null;
+  let endTimeout = null;
+
+  function clearTimers(){
+    if (flashingTimer) { clearInterval(flashingTimer); flashingTimer = null; }
+    if (endTimeout) { clearTimeout(endTimeout); endTimeout = null; }
+  }
+
+  function stopFlash(){
+    clearTimers();
+    // hide and reset styles
+    card.style.display = 'none';
+    card.style.background = 'transparent';
+    headerEl.innerText = '';
+    contentEl.innerText = '';
+    // remove modifier classes
+    card.classList.remove('size-small','size-medium','size-large','pos-top','pos-bottom','pos-fullscreen','vehicle');
+    setDbg('idle');
+  }
+
+  function applyPositionClass(pos) {
+    card.classList.remove('pos-top','pos-bottom','pos-fullscreen');
+    if (pos === 'bottom') card.classList.add('pos-bottom');
+    else if (pos === 'fullscreen') card.classList.add('pos-fullscreen');
+    else card.classList.add('pos-top');
+  }
+
+  function applySizeClass(size) {
+    card.classList.remove('size-small','size-medium','size-large');
+    if (size === 'small') card.classList.add('size-small');
+    else if (size === 'large') card.classList.add('size-large');
+    else card.classList.add('size-medium');
+  }
+
+  function runTrigger(cfg){
+    // read & normalize cfg
+    const header = String(cfg.header || '');
+    const content = String(cfg.content || '');
+    const label = String(cfg.label || '');
+    const bgA = String(cfg.bgA || '#ff0000');
+    const textA = String(cfg.textA || '#ffffff');
+    const bgB = String(cfg.bgB || '#ffffff');
+    const textB = String(cfg.textB || '#ff0000');
+    const interval = Math.max(50, Number(cfg.flashIntervalMs) || 500);
+    const duration = Math.max(100, Number(cfg.durationMs) || 5000);
+    const fontSize = cfg.fontSize || 'medium'; // 'small'|'medium'|'large'
+    const position = cfg.position || 'top';    // 'top'|'bottom'|'fullscreen'
+    const isVehicle = !!cfg.isVehiclePreset;
+
+    // set texts
+    headerEl.innerText = header;
+    contentEl.innerText = isVehicle ? label + (label ? ' ' : '') + content : content;
+
+    // apply classes for position & size
+    applyPositionClass(position);
+    applySizeClass(fontSize);
+
+    // vehicle emphasis on the card element (so size classes cascade)
+    if (isVehicle) card.classList.add('vehicle'); else card.classList.remove('vehicle');
+
+    // show card
+    card.style.display = 'block';
+    card.style.pointerEvents = 'none'; // always non-interactive
+
+    setDbg('flashing — interval ' + interval + 'ms — duration ' + duration + 'ms');
+
+    // flashing tick toggles between A and B colors
+    let onA = true;
+    function tick(){
+      if (onA){
+        card.style.background = bgA;
+        headerEl.style.color = textA;
+        contentEl.style.color = textA;
+      } else {
+        card.style.background = bgB;
+        headerEl.style.color = textB;
+        contentEl.style.color = textB;
+      }
+      onA = !onA;
+    }
+
+    // clear any existing timers and start new ones
+    clearTimers();
+    tick();
+    flashingTimer = setInterval(tick, interval);
+    endTimeout = setTimeout(() => {
+      clearTimers();
+      card.style.display = 'none';
+      // clean up classes after hide
+      card.classList.remove('vehicle');
+      setDbg('idle');
+    }, duration);
+  }
+
+  // expose a global stop trigger for console/testing
+  window.flashpointStop = stopFlash;
+</script>
+</body>
+</html>
